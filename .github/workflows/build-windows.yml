@@ -1,11 +1,13 @@
 
-name: Build Windows EXE
+name: Build and Release Windows EXE
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -23,19 +25,17 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install PySide6
+          python -m pip install -r requirements.txt
           python -m pip install pyinstaller
-
-      - name: Verify PyInstaller
-        run: |
-          python -m PyInstaller --version
 
       - name: Build EXE
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name AutoPlunderStronghold main.py
 
-      - name: Upload EXE
-        uses: actions/upload-artifact@v4
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: AutoPlunderStronghold-Windows
-          path: dist/AutoPlunderStronghold.exe
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/AutoPlunderStronghold.exe
