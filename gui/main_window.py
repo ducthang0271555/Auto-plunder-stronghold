@@ -1,5 +1,6 @@
-
+import sys
 from PySide6.QtWidgets import (
+    QApplication,
     QMainWindow,
     QWidget,
     QHBoxLayout,
@@ -10,10 +11,18 @@ from PySide6.QtWidgets import (
     QMessageBox
 )
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from core.device_manager import DeviceManager
 from core.adb_controller import ADBController
+
+from version import APP_VERSION, APP_NAME
+from core.updater import (
+    get_latest_release,
+    is_newer_version,
+    download_update,
+    launch_updater
+)
 
 
 class MainWindow(QMainWindow):
@@ -28,6 +37,7 @@ class MainWindow(QMainWindow):
         self.connected_device = None
 
         self.init_ui()
+        QTimer.singleShot(1500, self.check_for_updates)
         self.refresh_devices()
 
     def init_ui(self):
@@ -86,6 +96,65 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(self.status_label)
 
         main_layout.addStretch()
+
+    def check_for_updates(self):
+
+        if not getattr(sys, "frozen", False):
+            return
+
+        try:
+            release = get_latest_release()
+            latest_version = release["tag_name"]
+
+            if not is_newer_version(latest_version, APP_VERSION):
+                return
+
+            asset = next(
+                (
+                    item for item in release.get("assets", [])
+                    if item["name"] == f"{APP_NAME}.exe"
+                ),
+                None
+            )
+
+            if asset is None:
+                QMessageBox.warning(
+                    self,
+                    "Update Error",
+                    "Không tìm thấy file EXE trong Release."
+                )
+                return
+
+            notes = release.get("body") or "Không có ghi chú."
+
+            answer = QMessageBox.question(
+                self,
+                "Có phiên bản mới!",
+                f"Hiện tại: v{APP_VERSION}\n"
+                f"Mới nhất: {latest_version}\n\n"
+                f"Nội dung:\n{notes}\n\n"
+                "Bạn có muốn cập nhật ngay không?",
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No
+            )
+
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+            self.status_label.setText("Đang tải bản cập nhật...")
+
+            new_exe = download_update(asset)
+
+            launch_updater(new_exe)
+
+            QApplication.quit()
+
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Update Error",
+                f"Không thể cập nhật:\n{error}"
+            )
 
     # Làm mới danh sách giả lập
     def refresh_devices(self):
